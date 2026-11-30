@@ -3,6 +3,21 @@
 The list of commits in this changelog is automatically generated in the release process.
 The commits follow the Conventional Commit specification.
 
+## [0.6.0] - 2026-11-30
+
+### 🚀 Features
+
+- Add output bytes field for SHAKE algorithms (#55)
+- KMS implementation proposal (#41)
+- [**breaking**] Create a general seetings in Profile file (#49)
+- SignData/VerifyData specification (#46)
+- SignData/VerifyData ADR (#45)
+
+### ⚙️ Miscellaneous Tasks
+
+- Update specifiactions (#53)
+- Adjust profile spec (#50)
+
 ## [0.5.0] - 2026-08-26
 
 ### 🚀 Features
