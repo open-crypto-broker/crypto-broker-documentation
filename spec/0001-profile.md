@@ -44,6 +44,7 @@ There are two main sections in the `Profiles.yaml` file: global settings and ind
 
 - Not all APIs need to be defined in every profile.
 - Unspecified sections, incomplete profiles or wrong usage of profile fields should throw an error.
+- Each API section lists the algorithms it supports in a "Supported algorithms" subsection. Algorithm identifiers and hash names are case-insensitive.
 
 ---
 
@@ -83,7 +84,7 @@ Configures how data should be hashed.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `HashAlg` | String | The hash algorithm to use (e.g., `SHA-512`, `SHA3-256`, `SHAKE128`). |
+| `HashAlg` | String | The hash algorithm to use (e.g., `sha-512`, `sha3-256`, `shake-128`). See [Supported algorithms](#supported-algorithms-for-hashdata). |
 | `MinOutputBytes` | Int | *(Optional, SHAKE only)* Smallest output size in bytes a request may ask for. Also used when a request does not specify an output size. Defaults to the security floor of the algorithm (see below). |
 | `MaxOutputBytes` | Int | *(Optional, SHAKE only)* Largest output size in bytes a request may ask for. Defaults to `MinOutputBytes`. |
 
@@ -115,36 +116,87 @@ Example:
       MaxOutputBytes: 128
 ```
 
+#### Supported algorithms for `HashData`
+
+| `HashAlg` | Algorithm | Output size | Standard |
+| --- | --- | --- | --- |
+| `sha-256` | SHA-256 | 256 bits | [FIPS 180-4](https://doi.org/10.6028/NIST.FIPS.180-4) |
+| `sha-384` | SHA-384 | 384 bits | [FIPS 180-4](https://doi.org/10.6028/NIST.FIPS.180-4) |
+| `sha-512` | SHA-512 | 512 bits | [FIPS 180-4](https://doi.org/10.6028/NIST.FIPS.180-4) |
+| `sha-512/256` | SHA-512/256 | 256 bits | [FIPS 180-4](https://doi.org/10.6028/NIST.FIPS.180-4) |
+| `sha3-256` | SHA3-256 | 256 bits | [FIPS 202](https://doi.org/10.6028/NIST.FIPS.202) |
+| `sha3-384` | SHA3-384 | 384 bits | [FIPS 202](https://doi.org/10.6028/NIST.FIPS.202) |
+| `sha3-512` | SHA3-512 | 512 bits | [FIPS 202](https://doi.org/10.6028/NIST.FIPS.202) |
+| `shake-128` | SHAKE128 | Variable, at least 32 bytes (`MinOutputBytes` to `MaxOutputBytes`) | [FIPS 202](https://doi.org/10.6028/NIST.FIPS.202) |
+| `shake-256` | SHAKE256 | Variable, at least 64 bytes (`MinOutputBytes` to `MaxOutputBytes`) | [FIPS 202](https://doi.org/10.6028/NIST.FIPS.202) |
+
 ### API: `EncryptData` and `DecryptData`
 
 Defines settings for symmetric encryption and decryption. This section governs both the `EncryptData` and `DecryptData` APIs, which share the same algorithm and key constraints.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `EncryptAlg` | String | The authenticated encryption algorithm to use (e.g., `aes-gcm`). |
-| `KeySize` | Int | Defines the allowed key size for the encryption key. |
+| `EncryptAlg` | String | The authenticated encryption algorithm to use. See [Supported algorithms](#supported-algorithms-for-encryptdata-and-decryptdata). |
+| `KeySize` | Int | Defines the allowed key size in bits for the encryption key. The allowed values depend on `EncryptAlg`. |
 | `NonceStrategy` | String | How the nonce is obtained. Only `user-provided` is supported: the caller always supplies the nonce via the API and owns its uniqueness. |
-| `TagLength` | Int | Length of the authentication tag in bits. For `aes-gcm`, allowed values are `96`, `104`, `112`, `120`, `128`, with `128` recommended. Shorter tags (`64`, `32`) are only approved for restricted applications per [NIST SP 800-38D](https://doi.org/10.6028/NIST.SP.800-38D) Appendix C and should not be used in general-purpose profiles. |
+| `TagLength` | Int | Length of the authentication tag in bits. The allowed values depend on `EncryptAlg`. |
+
+Example:
+
+```yaml
+- Name: Encrypt-AES256
+  API:
+    EncryptData:
+      EncryptAlg: aes-gcm
+      KeySize: 256
+      NonceStrategy: user-provided
+      TagLength: 128
+```
+
+#### Supported algorithms for `EncryptData` and `DecryptData`
+
+| `EncryptAlg` | Algorithm | `KeySize` | `TagLength` |
+| --- | --- | --- | --- |
+| `aes-gcm` | AES in Galois/Counter Mode ([NIST SP 800-38D](https://doi.org/10.6028/NIST.SP.800-38D)) | `128`, `192`, `256` | `96`, `104`, `112`, `120`, `128` (recommended) |
+
+> Note: [NIST SP 800-38D](https://doi.org/10.6028/NIST.SP.800-38D) Appendix C approves shorter GCM tags (`64`, `32`) only for restricted applications; they are not supported.
 
 ### API: `SignData` and `VerifyData`
 
-Defines settings for signing and verifying arbitrary data. This section governs both the `SignData` and `VerifyData` APIs, which share the same signing mode, algorithms and key constraints.
-
-The `SigningMode` field selects one of three modes, enabling a controlled migration from traditional to post-quantum cryptography.
-Operators can move a profile from `legacy` to `hybrid` to `post-quantum` over time (as a rolling migration via a successor profile; see [`Deprecation`](#deprecation)).
+Defines settings for signing and verifying arbitrary data. This section governs both the `SignData` and `VerifyData` APIs, which share the same algorithms and key constraints.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `SigningMode` | String | The signing mode: `legacy` (traditional algorithm only), `hybrid` (composite traditional + post-quantum algorithm), or `post-quantum` (post-quantum algorithm only). |
-| `SignAlg` | String | The signing algorithm. For `legacy`: a traditional algorithm (e.g. `RSA`, `ECDSA`, `Ed25519`). For `post-quantum`: a post-quantum algorithm (e.g. `ML-DSA-65`, `SLH-DSA`). For `hybrid`: a composite identifier binding both (e.g. `MLDSA65-ECDSA-P256-SHA512`, `MLDSA65-RSA3072-PSS-SHA512`). |
-| `HashAlg` | String | The hash algorithm used in the signature (e.g., `SHA-256`, `SHA-512`). Not applicable to algorithms with a built-in hash (e.g. Ed25519). |
-| `SignatureFormat` | String | The default output format for produced signatures: `RAW`, `DER`, `PEM` or `CMS`. The caller may override it per request. `CMS` produces an [RFC 5652](https://www.rfc-editor.org/rfc/rfc5652) SignedData structure. |
-| `KeyConstraints` | Map | Defines allowed key size constraints per algorithm for the signing/verification key(s). For `hybrid` mode, both the traditional and the post-quantum algorithms are listed. |
+| `SignatureFormat` | String | The default output format for produced signatures. The caller may override it per request. See [Supported algorithms](#supported-algorithms-for-signdata-and-verifydata). |
+| `SignatureAlgorithm` | Map | The allowed signature algorithms, keyed by algorithm identifier (e.g. `ECDSA`, `ML-DSA`). Each entry is an [Algorithm Entry](#algorithm-entry) that bounds the size of the signing/verification key and, for algorithms without a built-in hash, fixes the hash algorithm. See [Supported algorithms](#supported-algorithms-for-signdata-and-verifydata). |
 
-> Note: For `hybrid` mode, the API request carries two component keys (the traditional key and the post-quantum key); both component signatures must verify for `VerifyData` to return `valid = true`. The composite construction follows the *Composite* specification (see the [SignData/VerifyData API ADR](../adr/overall/0015-sign-verify-data-api.md)).
+If `SignatureAlgorithm` lists more than one entry, the algorithm of the key supplied in the request selects the matching entry.
+A request whose key matches no entry, or whose key size lies outside the bounds of the matching entry, is rejected.
+Moving to a different signature algorithm (e.g. from `ECDSA` to `ML-DSA`) is done as a rolling migration via a successor profile (see [`Deprecation`](#deprecation)).
 
-The `KeyConstraints` map is keyed by algorithm identifier (e.g. `RSA`, `ECDSA`, `ML-DSA-65`), each mapping to an entry with optional `MinKeySize` and `MaxKeySize` bounds in bits, using the same structure as the [`SignCertificate` key constraint entries](#algorithm-key-constraint-entry).
-Post-quantum algorithms with fixed parameter sets may omit the size bounds.
+Example:
+
+```yaml
+- Name: Sign-ECDSA
+  API:
+    SignData:
+      SignatureFormat: DER
+      SignatureAlgorithm:
+        ECDSA:
+          MinKeySize: 384
+          MaxKeySize: 521
+          HashAlg: sha-512
+```
+
+#### Supported algorithms for `SignData` and `VerifyData`
+
+| `SignatureAlgorithm` identifier | Algorithm | Key size (`MinKeySize`, `MaxKeySize`) | `HashAlg` |
+| --- | --- | --- | --- |
+| `RSA` | RSASSA-PKCS1-v1_5 ([RFC 8017](https://www.rfc-editor.org/rfc/rfc8017)) | Modulus length in bits, e.g. `3072`, `4096` | `sha-256`, `sha-384`, `sha-512` (required) |
+| `ECDSA` | ECDSA ([FIPS 186-5](https://csrc.nist.gov/pubs/fips/186-5/final)) | Curve size in bits: `256` (P-256), `384` (P-384), `521` (P-521) | `sha-256`, `sha-384`, `sha-512` (required) |
+| `ML-DSA` | ML-DSA ([FIPS 204](https://csrc.nist.gov/pubs/fips/204/final)) | Parameter set: `44` (ML-DSA-44), `65` (ML-DSA-65), `87` (ML-DSA-87) | Not allowed |
+
+Supported values for `SignatureFormat`: `RAW`, `DER`, `PEM`.
 
 ### API: `SignCertificate`
 
@@ -152,17 +204,93 @@ Defines settings for signing X.509 certificate signing requests (CSR).
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `SigningMode` | String | The signing mode: `legacy` (traditional algorithm only), `hybrid` (composite traditional + post-quantum algorithm), or `post-quantum` (post-quantum algorithm only). |
-| `SignAlg` | String | The signing algorithm used to sign the certificate (e.g., `RSA`). |
-| `HashAlg` | String | The hash algorithm used in the certificate signature (e.g., `SHA-256`). |
-| `SKIHashAlg` | String | *(Optional)* The hash algorithm used to compute the Subject Key Identifier from the CSR public key (e.g., `SHA-256`, `SHA3-256`). Allowed values are `SHA-1`, `SHA-256`, `SHA-384`, `SHA-512`, `SHA3-256`, `SHA3-384`, `SHA3-512`. If unset, the broker defaults to the deprecated `SHA-1` and emits a warning; an explicit value should be configured. |
+| `SignatureAlgorithm` | Map | The allowed certificate signature algorithms, keyed by algorithm identifier (e.g. `ECDSA`, `ML-DSA`). Each entry is an [Algorithm Entry](#algorithm-entry) that bounds the size of the issuer (CA) key and, for algorithms without a built-in hash, fixes the hash algorithm of the certificate signature. See [Supported algorithms](#supported-algorithms-for-signcertificate). |
+| `SubjectPublicKeyInfo` | Map | The allowed public keys in the CSR, keyed by algorithm identifier. Each entry is an [Algorithm Entry](#algorithm-entry) without `HashAlg`. See [Supported algorithms](#supported-algorithms-for-signcertificate). |
+| `SKIHashAlg` | String | *(Optional)* The hash algorithm used to compute the Subject Key Identifier from the CSR public key (e.g., `sha-256`, `sha3-256`). See [Supported algorithms](#supported-algorithms-for-signcertificate). If unset, the broker defaults to the deprecated `sha-1` and emits a warning; an explicit value should be configured. |
 | `Validity` | Map | Specifies certificate validity period offsets. |
-| `KeyConstraints` | Map | Defines allowed key size constraints per algorithm for the Subject key and the Issuer (CA) key. |
 | `KeyUsage` | List of Strings | List of set key usage flags (e.g., `digitalSignature`, `keyEncipherment`). |
 | `ExtendedKeyUsage` | List of Strings | List of set extended key usage identifiers (e.g., `clientAuth`). |
 | `BasicConstraints` | Map | Indicates if the certificate is a CA and optionally specifies a path length constraint. |
 
+The names `SignatureAlgorithm` and `SubjectPublicKeyInfo` follow the corresponding certificate fields of [RFC 5280 Section 4.1](https://www.rfc-editor.org/rfc/rfc5280#section-4.1), like `Validity`, `KeyUsage` and `BasicConstraints`.
+In X.509, `signatureAlgorithm` is the algorithm the issuer used to sign the certificate; unlike the X.509 field, the profile entry additionally bounds the size of the issuer key.
+
 > Note: A full list of valid strings for `KeyUsage` and `ExtendedKeyUsage` can be found in [RFC 5280 Section 4.2.1.3 Key Usage](https://datatracker.ietf.org/doc/html/rfc5280#section-4.2.1.3) and [RFC 5280 Section 4.2.1.12 Extended Key Usage](https://datatracker.ietf.org/doc/html/rfc5280#section-4.2.1.12).
+
+Example with an ECDSA issuer key, where `HashAlg` fixes the hash of the certificate signature (`ecdsaWithSHA384`):
+
+```yaml
+- Name: ECDSA-Certificate
+  API:
+    SignCertificate:
+      SignatureAlgorithm:
+        ECDSA:
+          MinKeySize: 384
+          MaxKeySize: 384
+          HashAlg: sha-384
+      SubjectPublicKeyInfo:
+        RSA:
+          MinKeySize: 3072
+          MaxKeySize: 4096
+        ECDSA:
+          MinKeySize: 256
+          MaxKeySize: 384
+      SKIHashAlg: sha-256
+      Validity:
+        ValidNotBeforeOffset: -1h
+        ValidNotAfterOffset: 8760h
+      KeyUsage: [digitalSignature, keyEncipherment]
+      ExtendedKeyUsage: [clientAuth]
+      BasicConstraints:
+        CA: false
+```
+
+Example with an ML-DSA issuer key, which takes no `HashAlg`:
+
+```yaml
+- Name: PQ-Certificate
+  API:
+    SignCertificate:
+      SignatureAlgorithm:
+        ML-DSA:
+          MinKeySize: 87
+          MaxKeySize: 87
+      SubjectPublicKeyInfo:
+        ML-DSA:
+          MinKeySize: 44
+          MaxKeySize: 87
+        ECDSA:
+          MinKeySize: 384
+          MaxKeySize: 521
+      SKIHashAlg: sha3-256
+      Validity:
+        ValidNotBeforeOffset: -1h
+        ValidNotAfterOffset: 8760h
+      KeyUsage: [digitalSignature]
+      ExtendedKeyUsage: [clientAuth]
+      BasicConstraints:
+        CA: false
+```
+
+#### Supported algorithms for `SignCertificate`
+
+Issuer (CA) key and certificate signature, configured in `SignatureAlgorithm` (the resulting certificate signature algorithm is described in [Signature Algorithm](#signature-algorithm)):
+
+| `SignatureAlgorithm` identifier | Algorithm | Key size (`MinKeySize`, `MaxKeySize`) | `HashAlg` |
+| --- | --- | --- | --- |
+| `RSA` | RSASSA-PKCS1-v1_5 ([RFC 8017](https://www.rfc-editor.org/rfc/rfc8017)) | Modulus length in bits, e.g. `3072`, `4096` | `sha-256`, `sha-384`, `sha-512` (required) |
+| `ECDSA` | ECDSA ([FIPS 186-5](https://csrc.nist.gov/pubs/fips/186-5/final)) | Curve size in bits: `256` (P-256), `384` (P-384), `521` (P-521) | `sha-256`, `sha-384`, `sha-512` (required) |
+| `ML-DSA` | ML-DSA ([FIPS 204](https://csrc.nist.gov/pubs/fips/204/final)) | Parameter set: `44` (ML-DSA-44), `65` (ML-DSA-65), `87` (ML-DSA-87) | Not allowed |
+
+CSR public key, configured in `SubjectPublicKeyInfo`:
+
+| `SubjectPublicKeyInfo` identifier | Key type | Key size (`MinKeySize`, `MaxKeySize`) |
+| --- | --- | --- |
+| `RSA` | RSA ([RFC 8017](https://www.rfc-editor.org/rfc/rfc8017)) | Modulus length in bits, e.g. `3072`, `4096` |
+| `ECDSA` | Elliptic curve ([FIPS 186-5](https://csrc.nist.gov/pubs/fips/186-5/final)) | Curve size in bits: `256` (P-256), `384` (P-384), `521` (P-521) |
+| `ML-DSA` | ML-DSA ([FIPS 204](https://csrc.nist.gov/pubs/fips/204/final)) | Parameter set: `44` (ML-DSA-44), `65` (ML-DSA-65), `87` (ML-DSA-87) |
+
+Supported values for `SKIHashAlg`: `sha-1` (deprecated), `sha-256`, `sha-384`, `sha-512`, `sha3-256`, `sha3-384`, `sha3-512`.
 
 #### `Validity`
 
@@ -173,28 +301,6 @@ Defines settings for signing X.509 certificate signing requests (CSR).
 
 > Note: Time offset formats (e.g., `-1h`, `8760h`) are expected to be strings compatible with Go duration parsing. Please refer to [time.ParseDuration()](https://pkg.go.dev/time#ParseDuration) for the syntax definition.
 
-#### `KeyConstraints`
-
-| Field | Type | Description |
-| --- | --- | --- |
-| `Subject` | Map | This field specifies key constraints for the CSR's public key. |
-| `Issuer` | Map | This field specifies key constraints for the CA's public key. |
-
-##### `Subject/Issuer`
-
-| Field | Type | Description |
-| --- | --- | --- |
-| `<Algorithm>` | Map | The key of this Map is a string identifier of the cryptographic algorithm (e.g. `RSA` or `ECDSA`). Each entry defines minimum and maximum allowable key sizes for that algorithm. |
-
-> Note: Not all supported algorithms need to be listed. If the key's algorithm is absent, implementations should throw an error.
-
-###### `Algorithm Key Constraint Entry`
-
-| Field | Type | Description |
-| --- | --- | --- |
-| `MinKeySize` | Int | Minimum allowable key size in bits. |
-| `MaxKeySize` | Int | Maximum allowable key size in bits. |
-
 #### `BasicConstraints`
 
 | Field | Type | Description |
@@ -204,11 +310,94 @@ Defines settings for signing X.509 certificate signing requests (CSR).
 
 > Note: If `CA` is `false` and `PathLenConstraint` is configured, the implementation shall throw an error.
 
+### Algorithm Entry
+
+The `SignatureAlgorithm` maps of `SignData` and `SignCertificate` and the `SubjectPublicKeyInfo` map of `SignCertificate` share the same entry structure.
+The key of each entry is the algorithm identifier (`RSA`, `ECDSA` or `ML-DSA`); the value constrains keys of that algorithm.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `MinKeySize` | Int | Minimum allowed key size. Its meaning depends on the algorithm (e.g. modulus length in bits for `RSA`, parameter set for `ML-DSA`) and is listed in the supported algorithms of each API. |
+| `MaxKeySize` | Int | Maximum allowed key size, with the same meaning as `MinKeySize`. |
+| `HashAlg` | String | The hash algorithm used in the signature. Required for `RSA` and `ECDSA` entries in `SignatureAlgorithm`. Must not be set for `ML-DSA`, which has no separate hash algorithm, or in `SubjectPublicKeyInfo`. |
+
+Not all supported algorithms need to be listed. At request time, a key whose algorithm is not listed in the map, or whose size lies outside the bounds of the matching entry, is rejected.
+
+The following constraints must hold, otherwise the profile is rejected at load time:
+
+- `MinKeySize` and `MaxKeySize` are set for every entry, are allowed values of the algorithm, and `MinKeySize` ≤ `MaxKeySize`.
+- `HashAlg` is set exactly where required, as described above.
+
 ---
 
 ## Certificate Policy
 
 This section enforces the following constraints for the generated certificate. In this document, the certificate refers to the certificate generated by the Crypto Broker. For the attributes, the broker derives respective values from the profile rules, the provided Certificate Signing Request, or the CA Certificate and additional API parameters. The generated certificate must comply with the X.509 standard and the rules defined in [RFC 5280 Section 4.1](https://www.rfc-editor.org/rfc/rfc5280#section-4.1).
+
+### Values calculated by profile rules
+
+#### Signature Algorithm
+
+The generated certificate must have the attribute `Signature Algorithm` set to the algorithm of the issuer (CA) key, combined with the hash algorithm of the matching profile entry where the algorithm has no built-in hash. The broker must compute the correct combined algorithm and use it to sign the certificate.
+
+- Attribute name: `Signature Algorithm`
+- Value type: `String`
+- Source:
+    - The algorithm and size of the CA private key provided as an API parameter.
+    - Validation: Profile field `SignatureAlgorithm`; the entry matching the CA key's algorithm provides:
+        - `MinKeySize`: `Integer`
+        - `MaxKeySize`: `Integer`
+        - `HashAlg`: `String` (only for algorithms without a built-in hash, e.g. `RSA`, `ECDSA`)
+- Rules:
+    - The CA key's algorithm must match an entry of `SignatureAlgorithm`, and its key size must be within the entry's bounds.
+    - The broker must derive and apply the correct combined algorithm for certificate signing.
+    - Only the algorithms explicitly specified in the profile may be used.
+- Mapping from the profile entry matching the CA key to the certificate's `Signature Algorithm` (see [Supported algorithms for `SignCertificate`](#supported-algorithms-for-signcertificate)):
+
+| CA key | `HashAlg` | `Signature Algorithm` |
+| --- | --- | --- |
+| `RSA` | `sha-256` / `sha-384` / `sha-512` | `sha256WithRSAEncryption` / `sha384WithRSAEncryption` / `sha512WithRSAEncryption` |
+| `ECDSA` | `sha-256` / `sha-384` / `sha-512` | `ecdsaWithSHA256` / `ecdsaWithSHA384` / `ecdsaWithSHA512` |
+| `ML-DSA` (44 / 65 / 87) | — | `id-ml-dsa-44` / `id-ml-dsa-65` / `id-ml-dsa-87` ([RFC 9881](https://www.rfc-editor.org/rfc/rfc9881)) |
+
+- Examples:
+    - `Signature Algorithm: sha256WithRSAEncryption`
+    - `Signature Algorithm: ecdsaWithSHA512`
+    - `Signature Algorithm: id-ml-dsa-87`
+
+#### Serial Number
+
+The generated certificate must have the attribute `Serial Number` set by the broker. This value must be unique and randomly generated by the broker according to the format ruleset listed below.
+
+- Attribute name: `Serial Number`
+- Value type: `Byte Array` / `Integer`
+- Rules:
+    - The serial number must be unique and positive.
+    - The profile provides the first byte of the serial number, e.g. `0x7F`. This is to make sure that the serial number is positive.
+    - The generation of the serial number must use a cryptographically secure pseudorandom number generator.
+    - The serial number must comply with [RFC 5280 Section 4.1.2.2](https://www.rfc-editor.org/rfc/rfc5280#section-4.1.2.2).
+- Example:
+    - `Serial Number: 7F:87:60:5B:72:F9:4D:F3:20:2D:BB:E8:1D:57:29:99:32:D2:93:56`
+
+#### Validity
+
+The generated certificate must have the attributes `Validity not before` and `Validity not after` set by the broker based on rules provided in the profile. The application may request a custom validity period via API parameters.
+
+- Attribute names:
+    - `Validity not before`: `Timestamp` (Start of certificate validity)
+    - `Validity not after`: `Timestamp` (End of certificate validity)
+- Value type: `Datetime (UTC)`
+- Validation: Profile field `Validity`:
+    - `ValidNotBeforeOffset`: `String`
+        - Go time package formatted String, e. g., -1h
+    - `ValidNotAfterOffset`: `String`
+        - Go time package formatted String, e.g., 8760h
+- Rules:
+- The broker must compute `Validity not before` and `Validity not after` based on profile rules. If an API parameter specifies a desired validity period, the broker must validate this request against the profile constraints and apply it only if permitted. If no custom validity is provided, default values from the profile must be used.
+- `Validity not before` must not be after `Validity not after`.
+- Examples:
+    - `Validity not before: 2025-05-21T00:00:00Z`
+    - `Validity not after : 2026-05-21T00:00:00Z`
 
 ### Values derived from the profile
 
@@ -339,18 +528,19 @@ The generated certificate must include a public key that meets the key length an
 - Value type: `Object (Algorithm, Key Size)`
 - Source:
     - Provided in the CSR
-    - Validation: Profile field `Key Constraints`
+    - Validation: Profile field `SubjectPublicKeyInfo`
     - `MinKeySize`: `Integer`
     - `MaxKeySize`: `Integer`
 - Keys and allowed values:
     - `Algorithm`: Public key algorithm name as a `String`
-    - `Key Size`: `Integer`
+    - `Key Size`: `Integer`, as defined per algorithm in [Algorithm Entry](#algorithm-entry)
 - Rules:
     - The public key algorithm must match one allowed by the profile.
-    - The key size must be within the bounds defined by the key constraints.
+    - The key size must be within the bounds defined by the matching `SubjectPublicKeyInfo` entry.
 - Examples:
     - `Public Key: rsaEncryption (3072 Bit)`
     - `Public Key: id-ecPublicKey (384 bit)`
+    - `Public Key: id-ml-dsa-65 (ML-DSA-65)`
 
 #### CRL Distribution Points
 
@@ -364,57 +554,3 @@ Note: The Crypto Broker does not generate or host CRLs itself; it only includes 
     - The broker include all CRL URIs in the generated certificate.
 - Examples:
     - `CRL Distribution Points: https://certificate-service-crls.cf.sap.hana.ondemand.com/1745567416_1751014216.crl`
-
-### Values calculated by profile rules
-
-#### Serial Number
-
-The generated certificate must have the attribute `Serial Number` set by the broker. This value must be unique and randomly generated by the broker according to the format ruleset listed below.
-
-- Attribute name: `Serial Number`
-- Value type: `Byte Array` / `Integer`
-- Rules:
-    - The serial number must be unique and positive.
-    - The profile provides the first byte of the serial number, e.g. `0x7F`. This is to make sure that the serial number is positive.
-    - The generation of the serial number must use a cryptographically secure pseudorandom number generator.
-    - The serial number must comply with [RFC 5280 Section 4.1.2.2](https://www.rfc-editor.org/rfc/rfc5280#section-4.1.2.2).
-- Example:
-    - `Serial Number: 7F:87:60:5B:72:F9:4D:F3:20:2D:BB:E8:1D:57:29:99:32:D2:93:56`
-
-#### Validity
-
-The generated certificate must have the attributes `Validity not before` and `Validity not after` set by the broker based on rules provided in the profile. The application may request a custom validity period via API parameters.
-
-- Attribute names:
-- Attribute names:
-    - `Validity not before`: `Timestamp` (Start of certificate validity)
-    - `Validity not after`: `Timestamp` (End of certificate validity)
-- Value type: `Datetime (UTC)`
-- Validation: Profile field `Validity`:
-    - `ValidNotBeforeOffset`: `String`
-        - Go time package formatted String, e. g., -1h
-    - `ValidNotAfterOffset`: `String`
-        - Go time package formatted String, e.g., 8760h
-- Rules:
-- The broker must compute `Validity not before` and `Validity not after` based on profile rules. If an API parameter specifies a desired validity period, the broker must validate this request against the profile constraints and apply it only if permitted. If no custom validity is provided, default values from the profile must be used.
-- `Validity not before` must not be after `Validity not after`.
-- Examples:
-    - `Validity not before: 2025-05-21T00:00:00Z`
-    - `Validity not after : 2026-05-21T00:00:00Z`
-
-#### Signature Algorithm
-
-The generated certificate must have the attribute `Signature Algorithm` set to a combination of the hash algorithm and signature algorithm defined in the profile. The broker must compute the correct combined algorithm and use it to sign the certificate.
-
-- Attribute name: `Signature Algorithm`
-- Value type: `String`
-- Source:
-    - Hash algorithm and signature algorithm are provided separately in the following profile fields:
-        - `HashAlg`: `String`
-        - `SignAlg`: `String`
-- Rules:
-    - The broker must derive and apply the correct combined algorithm for certificate signing.
-    - Only the algorithms explicitly specified in the profile may be used.
-- Examples:
-    - `Signature Algorithm: sha256WithRsaEncryption`
-    - `Signature Algorithm: ecdsaWithSHA512`

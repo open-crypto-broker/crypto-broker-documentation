@@ -55,6 +55,7 @@ verifyData(profile, sign-key-source, data, signature, [signature-format]) => val
 ```
 
 * The **signing mode** (`legacy`, `hybrid`, `post-quantum`) and the concrete algorithms are defined in the profile's `SignData` section, not chosen by the caller. This preserves crypto-agility and lets an operator migrate from legacy to hybrid or post-quantum profiles.
+  The `SigningMode` profile field has been **removed** (see [Update: `SigningMode` removed](#update-signingmode-removed)); the mode now follows from the algorithms configured in the profile.
 * `sign-key-source` reuses the [`KeySource`](0012-encrypt-decrypt-api.md) `oneof` (`key_id` for KMS-backed profiles, `raw_key` for caller-managed profiles). For **hybrid** mode it carries a list of component keys (`componentKeys`): the traditional key and the ML-DSA key. Legacy and post-quantum modes use a single key.
 * Caller-managed keys (`raw_key`) are transmitted DER-encoded: PKCS #8 for private keys and `SubjectPublicKeyInfo` for public keys, for all algorithms including ML-DSA. PEM decoding happens in the client libraries, so the server neither handles PEM labels nor guesses the key format.
 * `signature-format` is a caller-selectable enum (`RAW`, `DER`, `PEM`, `CMS`). `CMS` produces an [RFC 5652](https://www.rfc-editor.org/rfc/rfc5652) SignedData structure; the others carry the bare signature value in the requested encoding.
@@ -117,3 +118,13 @@ The API is designed to follow these standards:
 * **Signature container** — [RFC 5652](https://www.rfc-editor.org/rfc/rfc5652) (CMS SignedData) for the `CMS` output format.
 
 This ADR reuses the `KeySource` model from [ADR 0012 — Encrypt/Decrypt API](0012-encrypt-decrypt-api.md) and depends on the key storage backend defined in [ADR 0011](0011-key-storage-backend.md) and [ADR 0014](0014-kms.md).
+
+### Update: `SigningMode` removed
+
+The profile fields `SigningMode`, `SignAlg`, `HashAlg` and `KeyConstraints` of `SignData` and `SignCertificate` have been removed and replaced by a single `SignatureAlgorithm` map per API, keyed by algorithm (e.g. `ECDSA`, `ML-DSA`), with key-size bounds and, where needed, the hash algorithm in each entry (see the [Profile Specification](../../spec/0001-profile.md#api-signdata-and-verifydata)).
+`SigningMode` duplicated information that is already given by the configured algorithm and could contradict it.
+The signing mode remains the design concept of this ADR, but it is no longer configured explicitly: it follows from the algorithm entries (a traditional algorithm such as `ECDSA` means legacy, `ML-DSA` means post-quantum, and a future composite algorithm means hybrid).
+Profiles that still contain the removed fields are rejected at load time.
+
+The gRPC API is not affected: `SigningMode` was only ever a profile field.
+`SignKeySource.component_keys` and the `CMS` signature format remain defined in the protocol for the planned composite (hybrid) algorithms and CMS output, but are not yet supported.
