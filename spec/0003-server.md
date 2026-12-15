@@ -6,7 +6,7 @@ The Crypto Broker server provides remote cryptographic operations over gRPC, inc
 
 - Hashing arbitrary binary data.
 - Signing X.509 certificates based on Certificate Signing Requests (CSRs).
-- Signing and verifying arbitrary binary data, with selectable legacy, hybrid and post-quantum signing modes.
+- Signing and verifying arbitrary binary data with traditional and post-quantum signature algorithms.
 - Encrypting and decrypting arbitrary binary data using authenticated symmetric encryption.
 
 This specification describes the observable behavior and processing contract of the Crypto Broker server: the services it exposes, how it processes and validates requests, the security guarantees it provides, and how it can be operated and observed.
@@ -44,7 +44,7 @@ The production service is always available and exposes the cryptographic operati
 
 - `HashData` — computes a cryptographic hash over arbitrary input using the algorithm defined in the selected profile.
 - `SignCertificate` — issues an X.509 certificate from a CSR using the credentials and constraints defined in the selected profile.
-- `SignData` — produces a digital signature over arbitrary input using the signing mode (legacy, hybrid or post-quantum) and algorithms defined in the selected profile.
+- `SignData` — produces a digital signature over arbitrary input using the signature algorithm defined in the selected profile.
 - `VerifyData` — verifies a digital signature over arbitrary input using the selected profile.
 - `EncryptData` — encrypts arbitrary input using the authenticated symmetric encryption algorithm defined in the selected profile.
 - `DecryptData` — decrypts data previously produced by `EncryptData` using the selected profile.
@@ -132,14 +132,14 @@ Depending on the requested operation, the server validates that:
     - The PEM-encoded CSR and CA certificate are well-formed and can be parsed.
     - A supplied CA private key is a well-formed DER-encoded PKCS #8 private key.
     - The CA public key matches the CA private key.
-    - The signature algorithm in the profile is compatible with the provided key.
-    - The subject's public key and the issuer's private key satisfy the key-size constraints defined in the profile.
+    - The algorithm of the CA private key matches an entry of the profile's `SignatureAlgorithm`, and the key satisfies the key-size bounds of that entry.
+    - The subject's public key matches an entry of the profile's `SubjectPublicKeyInfo` and satisfies its key-size bounds.
     - The requested certificate validity lies within the boundaries permitted by the profile.
 - For `SignData` and `VerifyData`:
-    - The supplied key source matches the profile's signing mode: a single key for `legacy` and `post-quantum` modes, or component keys (traditional key plus ML-DSA key) for `hybrid` mode.
+    - The supplied key source contains a single key.
     - The supplied key source matches the general settings for the KSM: raw key material for caller-managed profiles (no key storage backend), or a key identifier that the broker resolves and retrieves from the KMS for profiles with a key storage backend.
     - Supplied raw keys are well-formed: a DER-encoded PKCS #8 private key for `SignData` and a DER-encoded `SubjectPublicKeyInfo` public key for `VerifyData`.
-    - The signing algorithm in the profile is compatible with the supplied or referenced key(s), and the key(s) satisfy the key-size constraints defined in the profile.
+    - The algorithm of the supplied or referenced key matches an entry of the profile's `SignatureAlgorithm`, and the key satisfies the key-size bounds of that entry.
     - For `VerifyData`, the signature is well-formed and can be parsed in the supplied signature format.
 - For `EncryptData` and `DecryptData`:
     - The supplied key source matches the general settings for the KSM: raw key material for caller-managed profiles (no key storage backend), or a key identifier that the broker resolves and retrieves from the KMS for profiles with a key storage backend.
@@ -155,35 +155,8 @@ The server does not decode PEM-encoded keys; converting keys supplied by the app
 
 ## Supported Algorithms
 
-The following algorithms are supported by the server.
+The algorithms supported by the server, and the profile values used to select them, are defined in the [Crypto Broker Profile Specification](https://github.com/open-crypto-broker/crypto-broker-documentation/blob/main/spec/0001-profile.md) for each API.
 A given request may only use an algorithm if the selected profile permits it.
-
-### Hashing (`HashData`)
-
-- SHA-256, SHA-384, SHA-512
-- SHA-512/256
-- SHA3-256, SHA3-384, SHA3-512
-- SHAKE128, SHAKE256 (extendable-output functions; the output size is chosen per request within the bounds of the profile, see the [Profile Specification](https://github.com/open-crypto-broker/crypto-broker-documentation/blob/main/spec/0001-profile.md#api-hashdata))
-
-### Certificate signing (`SignCertificate`)
-
-- Signature algorithms: RSA, ECDSA
-- Hash algorithms used for signing: SHA-256, SHA-384, SHA-512
-- Hash algorithms used for the Subject Key Identifier (`SKIHashAlg`): SHA-1, SHA-256, SHA-384, SHA-512, SHA3-256, SHA3-384, SHA3-512
-
-### Data signing (`SignData` / `VerifyData`)
-
-The signing algorithm is determined by the profile's signing mode:
-
-- **Legacy** — traditional signature algorithms: RSA (RSASSA-PSS, RSASSA-PKCS1-v1_5), ECDSA (P-256, P-384, P-521), EdDSA (Ed25519, Ed448)
-- **Post-quantum** — ML-DSA (ML-DSA-44, ML-DSA-65, ML-DSA-87) and SLH-DSA
-- **Hybrid** — composite signatures binding ML-DSA with a traditional algorithm (e.g. `MLDSA65-ECDSA-P256-SHA512`, `MLDSA65-RSA3072-PSS-SHA512`), following *Composite ML-DSA*; both component signatures must verify
-- Hash algorithms used for signing: SHA-256, SHA-384, SHA-512
-- Signature output formats: `RAW`, `DER`, `PEM`, `CMS` ([RFC 5652](https://www.rfc-editor.org/rfc/rfc5652) SignedData)
-
-### Encryption (`EncryptData` / `DecryptData`)
-
-- Authenticated symmetric encryption: AES-GCM
 
 ---
 

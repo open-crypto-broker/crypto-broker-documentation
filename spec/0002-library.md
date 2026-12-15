@@ -93,7 +93,7 @@ The client-side function maps directly to the `SignCertificate` RPC method of th
 | `profile` | String | Name of the profile (e.g., `Default`, `PCI-DSS`). |
 | `csr` | String | PEM-encoded CSR containing the public key of the subject. |
 | `ca_cert` | String | *(Optional)* PEM-encoded certificate of the issuer containing the matching public key. Only needs to be provided in the "caller-managed" profile scenario and a "raw_key" from [`SignKeySource`](#signkeysource-message). Otherwise the CA certificate can be retrieved via the "key_id" from [`SignKeySource`](#signkeysource-message). |
-| `key_source` | Map | Signing key material of the issuer (CA), given as a [`SignKeySource`](#signkeysource-message). A single key for `legacy`/`post-quantum`, or a list of component keys for `hybrid`. A `raw_key` is sent as a DER-encoded PKCS #8 private key (see [Key encoding](#key-encoding)). |
+| `key_source` | Map | Signing key material of the issuer (CA), given as a [`SignKeySource`](#signkeysource-message) with a `single` key. A `raw_key` is sent as a DER-encoded PKCS #8 private key (see [Key encoding](#key-encoding)). |
 | `valid_not_before` | Uint64 | *(Optional)* Validity start as a Unix timestamp (seconds since epoch). |
 | `valid_not_after` | Uint64 | *(Optional)* Validity end as a Unix timestamp (seconds since epoch). |
 | `subject` | String | *(Optional)* Custom Subject Distinguished Name provided by the application. |
@@ -117,17 +117,12 @@ All other values like validity, signature algorithm etc. can be extracted from t
 
 #### `SignData`
 
-The `SignData` API function allows clients to produce a digital signature over arbitrary data using the signing mode and algorithms specified in a profile.
+The `SignData` API function allows clients to produce a digital signature over arbitrary data using the signature algorithms specified in a profile.
 The client-side function maps directly to the `SignData` RPC method of the `CryptoService` gRPC service.
 
-The profile selects one of three signing modes, enabling a controlled migration from traditional to post-quantum cryptography:
+The profile's `SignatureAlgorithm` lists the allowed signature algorithms (e.g. ECDSA or ML-DSA) together with their key-size bounds and hash algorithm; the algorithm of the supplied key selects the matching entry (see the [Profile Specification](0001-profile.md#api-signdata-and-verifydata)).
 
-- `legacy` — a traditional signature only (e.g. RSA or ECDSA).
-- `hybrid` — a composite signature binding a traditional algorithm **and** a post-quantum algorithm (ML-DSA); both component signatures must verify.
-- `post-quantum` — a post-quantum signature only (e.g. ML-DSA or SLH-DSA).
-
-The signing key is supplied via a `key_source` (see [`SignKeySource` message](#signkeysource-message)).
-For `legacy` and `post-quantum` modes a single key is used; for `hybrid` mode two component keys are supplied (the traditional key and the post-quantum key).
+The signing key is supplied via a `key_source` (see [`SignKeySource` message](#signkeysource-message)) as a `single` key.
 As with `EncryptData`, each key is either a `key_id` (KMS-backed) or `raw_key` (caller-managed), governed by whether the global settings define a key storage backend.
 
 ##### `SignData` Input
@@ -135,9 +130,9 @@ As with `EncryptData`, each key is either a `key_id` (KMS-backed) or `raw_key` (
 | Variable | Type | Description |
 | --- | --- | --- |
 | `profile` | String | Name of the profile (e.g., `Default`, `PCI-DSS`). |
-| `key_source` | Map | Signing key material, given as a [`SignKeySource`](#signkeysource-message). A single key for `legacy`/`post-quantum`, or a list of component keys for `hybrid`. A `raw_key` is sent as a DER-encoded PKCS #8 private key (see [Key encoding](#key-encoding)). |
+| `key_source` | Map | Signing key material, given as a [`SignKeySource`](#signkeysource-message) with a `single` key. A `raw_key` is sent as a DER-encoded PKCS #8 private key (see [Key encoding](#key-encoding)). |
 | `input` | Bytes | Arbitrary input to be signed (e.g. an image, ZIP archive or PDF document). |
-| `signature_format` | Enum | *(Optional)* Output encoding of the signature: `RAW` (default), `DER`, `PEM` or `CMS`. `CMS` produces an [RFC 5652](https://www.rfc-editor.org/rfc/rfc5652) SignedData structure. |
+| `signature_format` | Enum | *(Optional)* Output encoding of the signature: `RAW` (default), `DER` or `PEM`. The protocol also defines `CMS` ([RFC 5652](https://www.rfc-editor.org/rfc/rfc5652) SignedData), which is not yet supported. |
 | `metadata` | Map | *(Optional)* [`Metadata` message](#metadata-message) about the Crypto Broker request/response. |
 
 ##### `SignData` Output
@@ -155,18 +150,17 @@ The `SignData` API returns a response body `SignDataResponse`, from which the fo
 The `VerifyData` API function allows clients to verify a digital signature previously produced by `SignData` (or by a compatible signer) over arbitrary data.
 The client-side function maps directly to the `VerifyData` RPC method of the `CryptoService` gRPC service.
 
-The caller provides the same signing mode via the profile and supplies the corresponding public key material via `key_source`.
-For `hybrid` mode, both component public keys are supplied and both component signatures must verify for the result to be valid.
+The caller references the profile used for signing and supplies the corresponding public key material via `key_source`.
 
 ##### `VerifyData` Input
 
 | Variable | Type | Description |
 | --- | --- | --- |
 | `profile` | String | Name of the profile (e.g., `Default`, `PCI-DSS`). |
-| `key_source` | Map | Public key material, given as a [`SignKeySource`](#signkeysource-message). A single key for `legacy`/`post-quantum`, or a list of component keys for `hybrid`. A `raw_key` is sent as a DER-encoded `SubjectPublicKeyInfo` public key (see [Key encoding](#key-encoding)). |
+| `key_source` | Map | Public key material, given as a [`SignKeySource`](#signkeysource-message) with a `single` key. A `raw_key` is sent as a DER-encoded `SubjectPublicKeyInfo` public key (see [Key encoding](#key-encoding)). |
 | `input` | Bytes | The original input over which the signature was produced. |
 | `signature` | Bytes | The signature to verify, encoded according to `signature_format`. |
-| `signature_format` | Enum | *(Optional)* Encoding of the supplied signature: `RAW` (default), `DER`, `PEM` or `CMS`. |
+| `signature_format` | Enum | *(Optional)* Encoding of the supplied signature: `RAW` (default), `DER` or `PEM`. `CMS` is defined in the protocol but not yet supported. |
 | `metadata` | Map | *(Optional)* [`Metadata` message](#metadata-message) about the Crypto Broker request/response. |
 
 ##### `VerifyData` Output
@@ -333,10 +327,10 @@ If a `KMS` is defined in the general settings, `key_id` is expected.
 ### `SignKeySource` message
 
 The `SignKeySource` carries the key material for the `SignCertificate`,`SignData`, `VerifyData` APIs.
-Exactly one of the two fields must be set, determined by the profile's signing mode:
+Exactly one of the two fields must be set:
 
-- `legacy` and `post-quantum` modes use `single`, a single [`KeySource`](#keysource-message).
-- `hybrid` mode uses `componentKeys`, an ordered list of [`KeySource`](#keysource-message) entries — the traditional key followed by the post-quantum key.
+- `single`, a single [`KeySource`](#keysource-message), is used for all signature algorithms supported today (see the [Profile Specification](0001-profile.md)).
+- `componentKeys`, an ordered list of [`KeySource`](#keysource-message) entries (the traditional key followed by the post-quantum key), is reserved for composite signature algorithms that bind a traditional and a post-quantum algorithm (see the [SignData/VerifyData API ADR](../adr/overall/0015-sign-verify-data-api.md)). Composite algorithms are not yet supported, so requests that set `componentKeys` are rejected.
 
 Each individual `KeySource` follows the same `key_id` vs. `raw_key` rule as above: a global setting without a `KMS` requires `raw_key`, a global setting with a `KMS` expects `key_id`.
 In other words, the presence of a KMS in the global settings dictates which variant must be used.
@@ -344,16 +338,16 @@ For `SignCertificate` and `SignData` the key material is the private (signing) k
 
 | Variable | Type | Description |
 | --- | --- | --- |
-| `single` | Map | A single [`KeySource`](#keysource-message). Used for `legacy` and `post-quantum` signing modes. |
-| `component_keys` | List of Maps | An ordered list of [`KeySource`](#keysource-message) entries (traditional key, then post-quantum key). Used for `hybrid` signing mode. |
+| `single` | Map | A single [`KeySource`](#keysource-message). Used for all currently supported signature algorithms. |
+| `component_keys` | List of Maps | An ordered list of [`KeySource`](#keysource-message) entries (traditional key, then post-quantum key). Reserved for composite signature algorithms (not yet supported). |
 
 ### `ComponentKeys` message
 
-An ordered list of [`KeySource`](#keysource-message) entries used for `hybrid` signing mode. The traditional key comes first, followed by the post-quantum key.
+An ordered list of [`KeySource`](#keysource-message) entries reserved for composite signature algorithms (not yet supported). The traditional key comes first, followed by the post-quantum key.
 
 | Variable | Type | Description |
 | --- | --- | --- |
-| `component_keys` | List of Maps | An ordered list of [`KeySource`](#keysource-message) entries (traditional key, then post-quantum key). Used for `hybrid` signing mode. |
+| `component_keys` | List of Maps | An ordered list of [`KeySource`](#keysource-message) entries (traditional key, then post-quantum key). |
 
 ### Key encoding
 
@@ -375,7 +369,7 @@ The same encoding is used for all key types:
 - Traditional keys (RSA, ECDSA, EdDSA) use their standard algorithm identifiers.
 - ML-DSA keys use the algorithm identifiers defined in [RFC 9881](https://www.rfc-editor.org/rfc/rfc9881). Private keys must use the seed-only form; the expanded-key form and the combined seed-and-expanded-key form are not supported. Some tools write the combined form by default; with OpenSSL a seed-only key can be produced via `-provparam ml-dsa.output_formats=seed-only`.
 - SLH-DSA keys use the algorithm identifiers defined in [RFC 9909](https://www.rfc-editor.org/rfc/rfc9909).
-- In `hybrid` mode, each component key is supplied as a separate `KeySource` and encoded on its own.
+- For composite signature algorithms (not yet supported), each component key is supplied as a separate `KeySource` and encoded on its own.
 
 The `csr` and `ca_cert` fields of `SignCertificate` are not affected and remain PEM-encoded strings.
 
@@ -477,14 +471,14 @@ On the client side, errors may be caused in the following scenarios:
 - The profile is malformed, incomplete, contains erroneous values (e.g. unsupported algorithms) or could not be parsed. It should adhere to the profile structure specification.
 - SignCertificate / SignData / VerifyData: a supplied `raw_key` is neither valid PEM nor DER, uses an unsupported PEM label, or fails the [structure check](#structure-check) (e.g. an ML-DSA private key that is not in the seed-only form).
 - SignCertificate:
-    - The signature algorithm in the profile does not match the algorithm of the private key given as a parameter.
+    - The algorithm of the private key given as a parameter does not match an entry of the profile's `SignatureAlgorithm`.
     - The public key given in the CA certificate does not match the private key.
     - The requested certificate validity is out of the permitted profile boundaries.
     - The length of the issuer's private key or the subject's public key is out of the permitted profile boundaries.
 - SignData / VerifyData:
-    - The provided `key_source` does not match the profile's signing mode (e.g. a single key supplied for a `hybrid` profile that expects component keys, or vice versa).
+    - The provided `key_source` does not contain a `single` key (`component_keys` are reserved for composite signature algorithms, which are not yet supported).
     - The provided `key_source` variant does not match the general settings for the KSM (e.g. `raw_key` supplied for a KSM configured setting, or vice versa).
-    - The signing algorithm in the profile does not match the algorithm of the supplied or referenced key.
+    - The algorithm of the supplied or referenced key does not match an entry of the profile's `SignatureAlgorithm`.
     - The length of a supplied or referenced key is out of the permitted profile boundaries.
     - VerifyData: the signature is malformed or cannot be parsed in the given `signatureFormat`.
 - EncryptData / DecryptData:
