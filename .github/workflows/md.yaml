@@ -12,4 +12,4 @@ jobs:
     name: Markdownlint
     permissions:
       contents: read # for checking out code
-    uses: open-crypto-broker/.github/.github/workflows/markdownlint.yaml@main # nolint # zizmor: ignore[unpinned-uses]
+    uses: open-crypto-broker/.github/.github/workflows/markdownlint.yaml@ee56af26fef6aca66b4bed49b5e6dfa13310f671 # v0.1.0

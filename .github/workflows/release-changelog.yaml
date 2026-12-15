@@ -38,7 +38,7 @@ jobs:
           persist-credentials: false
 
       - name: Use git-cliff for changelog generation, create git tag, push to repo
-        uses: open-crypto-broker/.github/actions/git-cliff@main # nolint # zizmor: ignore[unpinned-uses]
+        uses: open-crypto-broker/.github/actions/git-cliff@ee56af26fef6aca66b4bed49b5e6dfa13310f671 # v0.1.0
         with:
           ref_name: ${{ github.ref_name }}
           version: ${{ github.event.inputs.version }}
