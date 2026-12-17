@@ -10,5 +10,5 @@ permissions: {}
 jobs:
   lint:
     name: Lint Workflow
-    uses: open-crypto-broker/.github/.github/workflows/workflow-lint.yaml@main # nolint # zizmor: ignore[unpinned-uses]
+    uses: open-crypto-broker/.github/.github/workflows/workflow-lint.yaml@b2d870e7a243689e52377538021d6856d17647ae # v0.2.0
 
