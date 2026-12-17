@@ -10,5 +10,5 @@ permissions: {}
 jobs:
   lint:
     name: Lint Workflow
-    uses: open-crypto-broker/.github/.github/workflows/workflow-lint.yaml@ee56af26fef6aca66b4bed49b5e6dfa13310f671 # v0.1.0
+    uses: open-crypto-broker/.github/.github/workflows/workflow-lint.yaml@b2d870e7a243689e52377538021d6856d17647ae # v0.2.0
 
