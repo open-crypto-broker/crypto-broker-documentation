@@ -3,6 +3,16 @@
 The list of commits in this changelog is automatically generated in the release process.
 The commits follow the Conventional Commit specification.
 
+## [0.6.1] - 2026-12-17
+
+### 🚀 Features
+
+- Pin internal workflows (#61)
+
+### 📚 Documentation
+
+- Add SignatureAlgorithm profile field (#60)
+
 ## [0.6.0] - 2026-11-30
 
 ### 🚀 Features
